@@ -1,0 +1,52 @@
+# Live GitHub Releases integration test for SATVILab/projr.
+# Runs manually (workflow_dispatch) or weekly (schedule) on the default branch
+# only, using this repository's scoped GITHUB_TOKEN.
+name: live-release
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
+
+permissions: {}
+
+env:
+  PROJR_FIXTURE_REPO: SATVILab/projr-live-release-fixture
+  PROJR_COMMIT_SHA: 7b24a5287569ecfa293783e3ecdd1090b17dd794
+
+jobs:
+  live-release:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          packages: |
+            github::SATVILab/projr@7b24a5287569ecfa293783e3ecdd1090b17dd794
+          cache: false
+
+      - name: Run GitHub Releases fixture test
+        id: test
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: Rscript scripts/test-live-release.R
+
+      - name: Clean up owned releases and tags
+        if: always()
+        env:
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+          PROJR_RECORDS_FILE: ${{ steps.test.outputs.records_file }}
+        run: Rscript scripts/cleanup-live-release.R
